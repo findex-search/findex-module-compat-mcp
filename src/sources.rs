@@ -45,7 +45,7 @@ pub(crate) fn definitions() -> [Value; 2] {
         json!({
             "name": PROPERTIES,
             "title": "Get volume and disk properties",
-            "description": "All raw properties of volumes (partition.*, fs.*, and the disk under them) and of \
+            "description": "All raw properties of volumes (partition.*, fs.*) and of \
                 physical disks (disk.*, smart.*, nvme.*), plus any other key an agent reports. Units are in the \
                 key (_bytes, _c, _hours, _pct); keys ending in _at are Unix nanoseconds. Narrow it with device, \
                 volume, disk and keys.",
@@ -141,11 +141,7 @@ fn disks(d: &SourceDevice) -> Vec<Cow<'_, SourceDisk>> {
         let properties: Properties = v
             .properties
             .iter()
-            .filter(|(k, _)| {
-                ["disk.", "smart.", "nvme."]
-                    .iter()
-                    .any(|p| k.starts_with(p))
-            })
+            .filter(|(k, _)| is_disk_key(k))
             .map(|(k, p)| (k.clone(), p.clone()))
             .collect();
         // Without a time there's no telling how old the facts are: leave the disk out.
@@ -387,6 +383,22 @@ fn reported(v: &Value) -> String {
     }
 }
 
+/// The Volume's properties, without those of the disk under it when the Device lists its Disks:
+/// they'd be in the reply twice.
+fn own_properties<'a>(d: &SourceDevice, v: &'a SourceVolume) -> Cow<'a, Properties> {
+    if d.disks.is_empty() {
+        return Cow::Borrowed(&v.properties);
+    }
+    let own = v.properties.iter().filter(|(k, _)| !is_disk_key(k));
+    Cow::Owned(own.map(|(k, p)| (k.clone(), p.clone())).collect())
+}
+
+fn is_disk_key(key: &str) -> bool {
+    ["disk.", "smart.", "nvme."]
+        .iter()
+        .any(|p| key.starts_with(p))
+}
+
 /// Collects properties up to [`MAX_PROPERTIES`] over the whole reply.
 struct Budget<'a> {
     prefixes: &'a [&'a str],
@@ -453,7 +465,7 @@ fn properties(picked: &[Picked<'_>], prefixes: &[&str], with_volumes: bool, now:
                 "name": display_name(v),
                 "reported_at": at,
                 "age_seconds": v.properties_reported_ns.map(|t| age(t, now)),
-                "properties": budget.take(&title, &v.properties),
+                "properties": budget.take(&title, &own_properties(d, v)),
             }));
         }
     }

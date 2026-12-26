@@ -42,7 +42,11 @@ fn sources() -> SourcesResponse {
         availability: Availability::Online.into(),
         state: "online".into(),
         volumes: vec![
-            volume("7", "/mnt/pool", vec![("fs.uuid", text("u"))]),
+            volume(
+                "7",
+                "/mnt/pool",
+                vec![("fs.uuid", text("u")), ("smart.passed", Kind::Flag(true))],
+            ),
             volume("8", "/mnt/bare/", vec![]),
         ],
         disks: vec![
@@ -124,6 +128,8 @@ fn filters_by_device_volume_and_disk() {
     let r = run(LIST, &json!({ "volume": "/mnt/pool" }));
     assert_eq!(r["devices"].as_array().map(Vec::len), Some(1));
     assert_eq!(r["devices"][0]["disks"].as_array().map(Vec::len), Some(2));
+    let r = run(PROPERTIES, &json!({ "volume": "7" }));
+    assert_eq!(r["volumes"][0]["properties"], json!({ "fs.uuid": "u" }));
     let r = run(PROPERTIES, &json!({ "disk": "a", "keys": ["smart.0"] }));
     assert_eq!(r["volumes"], json!([]));
     assert_eq!(
