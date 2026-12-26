@@ -43,7 +43,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "compat-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64",
  "findex-proto",
@@ -83,7 +83,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 [[package]]
 name = "findex-proto"
 version = "0.0.0"
-source = "git+https://github.com/findex-search/findex-core?tag=v0.1.0#51d76f582370e298180c8f2462a73d8b83311909"
+source = "git+https://github.com/findex-search/findex-core?tag=v0.21.0#ca6a9932c0f5eb776dab23aa78df3a79d43e8f0b"
 dependencies = [
  "prost",
  "prost-build",

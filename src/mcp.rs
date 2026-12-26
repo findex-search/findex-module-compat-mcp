@@ -3,8 +3,10 @@
 use std::fmt::Write as _;
 
 use base64::Engine as _;
-use findex_proto::v1::{EntryKind, QueryRequest, QueryResponse, SortField};
+use findex_proto::v1::{EntryKind, QueryRequest, QueryResponse, SortField, SourcesResponse};
 use serde_json::{Value, json};
+
+use crate::sources;
 
 /// HTTP status codes this Module answers with.
 pub struct StatusCode;
@@ -20,14 +22,23 @@ impl StatusCode {
 pub type HeaderMap = [(String, String)];
 
 /// Runs a Query as the request's User.
-pub type Search<'a> = &'a dyn Fn(QueryRequest) -> Result<QueryResponse, String>;
+type Search<'a> = &'a dyn Fn(QueryRequest) -> Result<QueryResponse, String>;
+
+/// What the tools ask the core for, as the request's User.
+pub struct Host<'a> {
+    pub search: Search<'a>,
+    /// Every Source the User may access.
+    pub sources: &'a dyn Fn() -> Result<SourcesResponse, String>,
+}
 
 const MODERN: &[&str] = &["2026-07-28"];
 const LEGACY: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26"];
 const META_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
 const TOOL: &str = "search_files";
 const INSTRUCTIONS: &str = "findex searches file and folder names across all of the user's \
-    devices. Use search_files with space-separated words (all must appear in the name).";
+    devices. Use search_files with space-separated words (all must appear in the name). \
+    list_sources shows the devices, their volumes, space and disk health; \
+    get_source_properties has the details, such as SMART attributes.";
 
 /// What the protocol layer decided: HTTP status and an optional JSON body.
 #[derive(Debug, PartialEq)]
@@ -98,6 +109,12 @@ fn tool_definition() -> Value {
     })
 }
 
+fn tools() -> Vec<Value> {
+    let mut all = vec![tool_definition()];
+    all.extend(sources::definitions());
+    all
+}
+
 /// Modern requests mirror body fields into headers; mismatches must be rejected (-32020).
 fn check_modern_headers(h: &HeaderMap, req: &Value, version: &str) -> Result<(), &'static str> {
     if header_str(h, "mcp-protocol-version") != Some(version) {
@@ -116,9 +133,9 @@ fn check_modern_headers(h: &HeaderMap, req: &Value, version: &str) -> Result<(),
     Ok(())
 }
 
-/// Answers one JSON-RPC request. `search` runs a Query for the token's User.
+/// Answers one JSON-RPC request with what `host` returns for the token's User.
 #[must_use]
-pub fn dispatch(h: &HeaderMap, req: &Value, search: Search<'_>) -> Reply {
+pub fn dispatch(h: &HeaderMap, req: &Value, host: &Host<'_>) -> Reply {
     let null = Value::Null;
     let Some(method) = req["method"].as_str() else {
         return err(
@@ -204,9 +221,16 @@ pub fn dispatch(h: &HeaderMap, req: &Value, search: Search<'_>) -> Reply {
             "instructions": INSTRUCTIONS,
         })),
         "ping" => complete(json!({})),
-        "tools/list" => complete(json!({ "tools": [tool_definition()] })),
+        "tools/list" => complete(json!({ "tools": tools() })),
         "tools/call" if req["params"]["name"].as_str() == Some(TOOL) => {
-            complete(call_search(&req["params"]["arguments"], search))
+            complete(call_search(&req["params"]["arguments"], host.search))
+        }
+        "tools/call"
+            if let Some(tool @ (sources::LIST | sources::PROPERTIES)) =
+                req["params"]["name"].as_str() =>
+        {
+            let args = &req["params"]["arguments"];
+            complete(sources::call(tool, args, (host.sources)()))
         }
         "tools/call" => err(StatusCode::OK, id, -32602, "Unknown tool", None),
         _ => err(StatusCode::NOT_FOUND, id, -32601, "Method not found", None),

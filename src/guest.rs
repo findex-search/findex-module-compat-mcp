@@ -4,7 +4,7 @@
 //! `export!`). No hand-written unsafe code lives here.
 #![allow(unsafe_code)]
 
-use findex_proto::v1::{QueryRequest, QueryResponse};
+use findex_proto::v1::{QueryRequest, QueryResponse, SourcesResponse};
 use prost::Message as _;
 use serde_json::{Value, json};
 
@@ -47,7 +47,7 @@ impl Guest for Mcp {
             name: "compat-mcp".into(),
             version: env!("CARGO_PKG_VERSION").into(),
             description: "Model Context Protocol at /mcp, so AI assistants can search your \
-                files (read-only). Clients authenticate with a findex API token."
+                files and see your devices, volumes and disk health (read-only). Clients authenticate with a findex API token."
                 .into(),
             author: "findex".into(),
             link: String::new(), // set once the repository is public
@@ -79,7 +79,15 @@ impl Guest for Mcp {
             let reply = host::search(caller, &q.encode_to_vec())?;
             QueryResponse::decode(reply.as_slice()).map_err(|e| e.to_string())
         };
-        let reply = crate::dispatch(&req.headers, &body, &search);
+        let sources = || {
+            let reply = host::sources(caller)?;
+            SourcesResponse::decode(reply.as_slice()).map_err(|e| e.to_string())
+        };
+        let core = crate::Host {
+            search: &search,
+            sources: &sources,
+        };
+        let reply = crate::dispatch(&req.headers, &body, &core);
         response(reply.status, reply.body.as_ref())
     }
 
