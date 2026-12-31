@@ -72,6 +72,28 @@ fn modern_tools_call_with_matching_headers() {
 }
 
 #[test]
+fn a_search_cut_short_says_so() {
+    let host = Host {
+        search: &|_| {
+            Ok(QueryResponse {
+                partial: true,
+                ..QueryResponse::default()
+            })
+        },
+        ..HOST
+    };
+    let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "search_files", "arguments": { "query": "x" } } });
+    let r = dispatch(NONE, &call, &host);
+    let result = &body(&r)["result"];
+    assert_eq!(result["structuredContent"]["partial"], true);
+    assert!(
+        result["content"][0]["text"]
+            .as_str()
+            .is_some_and(|t| t.contains("may be more"))
+    );
+}
+
+#[test]
 fn header_mismatch_and_unsupported_version_are_modern_errors() {
     let req = modern("tools/list", json!({}));
     let wrong = headers(&[

@@ -93,7 +93,7 @@ fn tool_definition() -> Value {
     json!({
         "name": TOOL,
         "title": "Search files",
-        "description": "Find files and folders by name across the user's devices. Returns path, device, size and date.",
+        "description": "Find files and folders by name across the user's devices. Returns path, device, size and date. With partial true the search was cut short and there may be more matches.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -261,6 +261,11 @@ fn call_search(args: &Value, search: Search<'_>) -> Value {
         }
     };
     let mut lines = format!("{} matches (showing {})", r.total_results, r.results.len());
+    if r.partial {
+        lines.push_str(
+            "\nThe search took too long and stopped early: there may be more matches. Narrow it down.",
+        );
+    }
     let results: Vec<Value> = r
         .results
         .iter()
@@ -279,7 +284,7 @@ fn call_search(args: &Value, search: Search<'_>) -> Value {
         .collect();
     json!({
         "content": [{ "type": "text", "text": lines }],
-        "structuredContent": { "total": r.total_results, "results": results },
+        "structuredContent": { "total": r.total_results, "partial": r.partial, "results": results },
         "isError": false,
     })
 }
